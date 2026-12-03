@@ -1,0 +1,38 @@
+name: Windows Cloud Desktop
+
+on:
+  workflow_dispatch: # 仅允许手动点击触发
+
+jobs:
+  start-windows:
+    runs-on: windows-latest
+    timeout-minutes: 350 # 单次最长运行接近 6 小时
+
+    steps:
+      - name: Setup Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ""
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          tags: ""
+
+      - name: Enable RDP & Set Password
+        shell: powershell
+        run: |
+          # 修改当前 runneradmin 账户密码
+          net user runneradmin "${{ secrets.RDP_PASSWORD }}"
+          # 开启远程桌面服务并放行防火墙
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -name "fDenyTSConnections" -value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -name "UserAuthentication" -value 1
+
+      - name: Keep Alive & Show IP
+        shell: powershell
+        run: |
+          $tsIp = (Get-NetIPAddress -InterfaceAlias "Tailscale" -AddressFamily IPv4).IPAddress
+          Write-Host "=========================================="
+          Write-Host "Windows RDP 已就绪！连接地址: $tsIp"
+          Write-Host "用户名: runneradmin"
+          Write-Host "=========================================="
+          # 保持会话活跃 5.5 小时，随时可在网页取消任务释放机器
+          Start-Sleep -Seconds 19800
